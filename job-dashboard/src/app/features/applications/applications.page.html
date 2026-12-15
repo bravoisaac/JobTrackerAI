@@ -1,9 +1,9 @@
 @if (vm$ | async; as vm) {
   <div class="header">
     <div>
-      <div class="eyebrow">Pipeline personal</div>
+      <div class="eyebrow">Tu seguimiento laboral</div>
       <h1>Postulaciones</h1>
-      <p>Revisa la cola y postula automáticamente desde un navegador visible.</p>
+      <p>Retoma tus borradores, revisa cada oferta y registra las postulaciones enviadas.</p>
     </div>
 
     <a mat-flat-button routerLink="/jobs">
@@ -31,6 +31,37 @@
       <strong>{{ vm.averageScore }}%</strong>
     </mat-card>
   </section>
+
+  <section class="tracking-filters" aria-label="Filtrar postulaciones">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Buscar postulación</mat-label>
+      <input matInput [formControl]="searchControl" placeholder="Cargo, empresa o ubicación" />
+      <mat-icon matSuffix>search</mat-icon>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Estado</mat-label>
+      <mat-select [formControl]="statusControl">
+        <mat-option value="all">Todas</mat-option>
+        <mat-option value="ready">Listas para revisar</mat-option>
+        <mat-option value="submitted">Enviadas</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-button (click)="clearFilters()">Limpiar</button>
+    <button mat-stroked-button (click)="jobsStore.loadJobs()" [disabled]="vm.loading">
+      <mat-icon>refresh</mat-icon>Actualizar
+    </button>
+  </section>
+
+  @if (vm.loading) {
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando postulaciones" />
+  }
+  @if (vm.error) {
+    <mat-card class="empty" role="alert">
+      <strong>No pudimos actualizar tus postulaciones</strong>
+      <p>{{ vm.error }}</p>
+      <button mat-stroked-button (click)="jobsStore.loadJobs()">Reintentar</button>
+    </mat-card>
+  }
 
   @if (vm.trackedJobs.length) {
     <section class="applications">
@@ -76,10 +107,11 @@
           <div class="application-card__side">
             <div class="date">
               <span>{{ platformLabel(job.application_platform) }}</span>
+              <span>{{ job.aplicado ? 'Enviada el' : 'Preparada el' }}</span>
               <strong>
                 {{
                   job.aplicado_at || job.application_prepared_at
-                    ? (job.aplicado_at || job.application_prepared_at | date: 'dd/MM/yyyy')
+                    ? (job.aplicado_at || job.application_prepared_at | date: 'dd/MM/yyyy HH:mm')
                     : 'Sin fecha'
                 }}
               </strong>
@@ -91,6 +123,15 @@
                 {{ job.aplicado ? 'Ver material' : 'Revisar y enviar' }}
               </a>
               @if (!job.aplicado) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="markSubmitted(job)"
+                  [disabled]="markingIds().has(job.id) || isAutomationRunning(job.id)"
+                >
+                  <mat-icon>check_circle</mat-icon>
+                  {{ markingIds().has(job.id) ? 'Guardando…' : 'Ya envié la postulación' }}
+                </button>
                 <button
                   mat-flat-button
                   type="button"
@@ -133,7 +174,10 @@
                   </div>
                 }
                 @if (automation.status === 'running') {
-                  <small>Mantén abierta la ventana de Edge. Si pide login, CAPTCHA o una respuesta personal, complétala allí.</small>
+                  <small
+                    >Mantén abierta la ventana de Edge. Si pide login, CAPTCHA o una respuesta
+                    personal, complétala allí.</small
+                  >
                 }
               </div>
             }
@@ -141,11 +185,22 @@
         </mat-card>
       }
     </section>
-  } @else {
+  } @else if (!vm.loading && !vm.error) {
     <mat-card class="empty">
       <mat-icon>outbox</mat-icon>
-      <div class="title">Aun no tienes postulaciones</div>
-      <div class="hint">Marca un trabajo como postulado para verlo en este apartado.</div>
+      <div class="title">
+        {{ vm.totalCount ? 'No hay coincidencias' : 'Aún no tienes postulaciones' }}
+      </div>
+      <div class="hint">
+        {{
+          vm.totalCount
+            ? 'Prueba otro estado o busca por empresa y cargo.'
+            : 'Selecciona ofertas en Trabajos y prepáralas para comenzar tu cola de revisión.'
+        }}
+      </div>
+      @if (vm.totalCount) {
+        <button mat-stroked-button (click)="clearFilters()">Limpiar filtros</button>
+      }
       <a mat-flat-button routerLink="/jobs">
         <mat-icon>search</mat-icon>
         Buscar trabajos

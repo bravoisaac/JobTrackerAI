@@ -27,6 +27,7 @@ export interface PrepareApplicationsRequest {
   platforms: ApplicationPlatformId[];
   min_score: number;
   limit?: number;
+  job_ids?: number[];
   profile: CandidateProfile;
 }
 
@@ -56,6 +57,10 @@ export interface GenerateResponse {
   mensaje_linkedin: string;
   cv?: string;
   mock?: boolean;
+}
+
+export interface ApplicationMaterial extends GenerateResponse {
+  updated_at?: string;
 }
 
 export interface DiscoverJobsRequest {

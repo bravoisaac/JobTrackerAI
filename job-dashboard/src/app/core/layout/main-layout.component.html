@@ -1,3 +1,4 @@
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
 <mat-sidenav-container class="shell">
   <mat-sidenav
     #drawer
@@ -6,9 +7,9 @@
     [opened]="!isHandset()"
   >
     <div class="brand">
-      <div class="logo">JD</div>
+      <div class="logo">P</div>
       <div class="meta">
-        <div class="name">Job Dashboard</div>
+        <div class="name">Postular App</div>
         <div class="tag">Postulaciones con IA</div>
       </div>
     </div>
@@ -21,6 +22,7 @@
           mat-list-item
           [routerLink]="item.to"
           routerLinkActive="active"
+          ariaCurrentWhenActive="page"
           [routerLinkActiveOptions]="{ exact: item.to === '/dashboard' }"
           (click)="maybeClose(drawer)"
         >
@@ -59,7 +61,8 @@
         mat-icon-button
         class="menu-btn"
         (click)="drawer.toggle()"
-        [attr.aria-label]="'Abrir menú'"
+        [attr.aria-label]="drawer.opened ? 'Cerrar menú' : 'Abrir menú'"
+        [attr.aria-expanded]="drawer.opened"
       >
         <mat-icon>menu</mat-icon>
       </button>
@@ -77,13 +80,13 @@
         </button>
         <button mat-menu-item routerLink="/settings">
           <mat-icon>settings</mat-icon>
-          <span>Configuracion</span>
+          <span>Configuración</span>
         </button>
       </mat-menu>
     </mat-toolbar>
 
-    <div class="page">
+    <main class="page" id="main-content" tabindex="-1">
       <router-outlet />
-    </div>
+    </main>
   </mat-sidenav-content>
 </mat-sidenav-container>

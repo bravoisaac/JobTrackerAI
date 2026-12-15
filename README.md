@@ -32,6 +32,9 @@ Postular App reúne en un solo flujo la búsqueda de oportunidades, la preparaci
 - Generación de correo, mensaje de LinkedIn y CV ATS adaptado.
 - Selección de LinkedIn, Computrabajo y otros portales.
 - Preparación por lote según plataforma y match mínimo.
+- Selección explícita de hasta 25 ofertas visibles para preparar la cola.
+- Borradores de correo, mensaje y CV guardados automáticamente por oferta.
+- Búsqueda de postulaciones por cargo, empresa o ubicación y filtros por estado.
 - Agente local **Yo aplico** que busca e importa ofertas públicas desde Microsoft Edge.
 - Flujo de postulación manual o automática para formularios compatibles.
 - Cola con estados `Lista para revisar` y `Enviada`.
@@ -43,9 +46,9 @@ Postular App reúne en un solo flujo la búsqueda de oportunidades, la preparaci
 1. Completa tu información en **Perfil**.
 2. Configura las plataformas y el match mínimo en **Configuración**.
 3. Descubre o importa ofertas desde **Trabajos**.
-4. Presiona **Preparar seleccionadas** para crear la cola.
+4. Marca las ofertas que te interesen y presiona **Preparar seleccionadas** para crear la cola.
 5. En **Postulaciones**, revisa cada oportunidad preparada.
-6. Genera y edita el correo, mensaje y CV.
+6. Genera y edita el correo, mensaje y CV. Los cambios se guardan automáticamente; al volver se recupera el material guardado.
 7. Continúa manualmente en el portal o inicia la postulación automática.
 8. Confirma el resultado y consulta el avance en **Estadísticas**.
 
@@ -169,9 +172,11 @@ En la pantalla **Configuración** puedes definir:
 - Tecnología y ubicación preferidas.
 - Visibilidad predeterminada de ofertas ya postuladas.
 
-El botón **Preparar seleccionadas** procesa hasta 10 ofertas no postuladas que cumplan las preferencias. El backend detecta la plataforma a partir del dominio y guarda el estado `ready_for_review`.
+El botón **Preparar seleccionadas** procesa hasta 25 ofertas marcadas que estén visibles y cumplan las preferencias. Las ofertas ya enviadas o en la cola quedan excluidas. El backend verifica los identificadores elegidos, detecta la plataforma a partir del dominio y guarda el estado `ready_for_review`.
 
-El perfil y las preferencias se guardan en el `localStorage` del navegador. Las ofertas y sus estados se almacenan en `job-backend/data/jobs.json`.
+En **Postulaciones** puedes filtrar por estado, buscar una empresa y confirmar **Ya envié la postulación** sin volver a generar el material. La fecha del primer envío se conserva si repites la confirmación. **Ver material** recupera el borrador existente; **Reemplazar textos con IA** genera una versión nueva cuando lo solicitas.
+
+El perfil y las preferencias se guardan en el `localStorage` del navegador. Las ofertas, sus estados y el material de cada postulación se almacenan en `job-backend/data/jobs.json`.
 
 ## Modo de demostración
 
@@ -196,6 +201,8 @@ Cuando la API key falta, no tiene cuota o alcanza un límite de solicitudes:
 | `GET` | `/jobs` | Obtiene las ofertas guardadas |
 | `POST` | `/jobs` | Importa una oferta y evita duplicados por URL |
 | `PUT` | `/jobs/:id/apply` | Marca una postulación como enviada |
+| `GET` | `/jobs/:id/material` | Recupera el borrador de correo, mensaje y CV |
+| `PUT` | `/jobs/:id/material` | Guarda las ediciones del material de una oferta |
 | `POST` | `/applications/prepare-batch` | Prepara ofertas según plataforma y score |
 | `POST` | `/generate` | Genera correo, mensaje y CV con IA |
 | `POST` | `/discover` | Descubre ofertas mediante IA y búsqueda web |
@@ -211,6 +218,7 @@ Ejemplo para preparar una cola:
   "platforms": ["linkedin", "computrabajo"],
   "min_score": 70,
   "limit": 10,
+  "job_ids": [1, 2],
   "profile": {
     "fullName": "Nombre Apellido",
     "email": "correo@ejemplo.com"

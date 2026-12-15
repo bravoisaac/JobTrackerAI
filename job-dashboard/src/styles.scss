@@ -57,7 +57,21 @@ a {
 }
 
 a:hover {
-  color: var(--jd-mint);
+  color: var(--jd-mint-dark);
+}
+
+:focus-visible {
+  outline: 3px solid var(--jd-blue);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .mat-mdc-card {

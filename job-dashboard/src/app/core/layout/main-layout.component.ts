@@ -1,4 +1,4 @@
-import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -48,7 +48,7 @@ export class MainLayoutComponent {
   ];
 
   readonly isHandset = toSignal(
-    this.breakpointObserver.observe(Breakpoints.Handset).pipe(map((state) => state.matches)),
+    this.breakpointObserver.observe('(max-width: 959px)').pipe(map((state) => state.matches)),
     { initialValue: false },
   );
 

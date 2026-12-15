@@ -4,6 +4,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -18,7 +19,7 @@ import { JobsStore } from '../jobs.store';
 import { DiscoverJobsDialogComponent } from '../components/discover-jobs.dialog';
 import { ProfileStore } from '../../profile/profile.store';
 import { SettingsStore } from '../../settings/settings.store';
-import { applicationPlatformLabel } from '../types';
+import { applicationPlatformLabel, Job } from '../types';
 
 @Component({
   selector: 'app-jobs-list-page',
@@ -31,6 +32,7 @@ import { applicationPlatformLabel } from '../types';
     MatButtonModule,
     MatIconModule,
     MatChipsModule,
+    MatCheckboxModule,
     MatProgressBarModule,
     MatProgressSpinnerModule,
     MatDialogModule,
@@ -51,8 +53,48 @@ export class JobsListPageComponent {
   readonly vm$ = this.jobsStore.vm$;
   readonly skeleton = Array.from({ length: 6 }, (_, i) => i);
   readonly preparing = signal(false);
+  readonly selectedIds = signal<Set<number>>(new Set());
   readonly platformLabel = applicationPlatformLabel;
-  constructor() {}
+
+  isEligible(job: Job) {
+    const settings = this.settingsStore.settings();
+    return (
+      !job.aplicado &&
+      job.application_status !== 'ready_for_review' &&
+      job.match_score >= settings.applicationMinScore &&
+      settings.applicationPlatforms.includes(job.application_platform ?? 'external')
+    );
+  }
+
+  selectedJobs(jobs: Job[]) {
+    return jobs.filter((job) => this.isEligible(job) && this.selectedIds().has(job.id));
+  }
+
+  selectableJobs(jobs: Job[]) {
+    return jobs.filter((job) => this.isEligible(job)).slice(0, 25);
+  }
+
+  allVisibleSelected(jobs: Job[]) {
+    const eligible = this.selectableJobs(jobs);
+    return eligible.length > 0 && eligible.every((job) => this.selectedIds().has(job.id));
+  }
+
+  toggleJob(id: number) {
+    this.selectedIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  toggleVisible(jobs: Job[]) {
+    const eligible = this.selectableJobs(jobs);
+    const allSelected = eligible.every((job) => this.selectedIds().has(job.id));
+    this.selectedIds.set(allSelected ? new Set() : new Set(eligible.map((job) => job.id)));
+  }
+
+  readonly settings = this.settingsStore.settings;
 
   toggleHideApplied() {
     const next = !this.jobsStore.hideAppliedControl.value;
@@ -71,7 +113,9 @@ export class JobsListPageComponent {
     });
   }
 
-  prepareSelectedApplications() {
+  prepareSelectedApplications(jobs: Job[]) {
+    const selected = this.selectedJobs(jobs);
+    if (this.preparing() || !selected.length || selected.length > 25) return;
     if (!this.profileStore.hasPersonalData()) {
       this.snackBar.open(
         'Completa nombre y email en tu perfil antes de preparar postulaciones.',
@@ -89,12 +133,14 @@ export class JobsListPageComponent {
       .prepareApplications({
         platforms: settings.applicationPlatforms,
         min_score: settings.applicationMinScore,
-        limit: 10,
+        limit: selected.length,
+        job_ids: selected.map((job) => job.id),
         profile: this.profileStore.snapshot(),
       })
       .subscribe({
         next: (response) => {
           this.preparing.set(false);
+          this.selectedIds.set(new Set());
           this.snackBar.open(response.message, 'Cerrar', { duration: 4500 });
         },
         error: (error) => {

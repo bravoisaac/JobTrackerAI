@@ -1,18 +1,21 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { loadJobs, nextId, updateJobs } from './store.mjs';
 import { extractJson, getModel, getOpenAIClient } from './openai.mjs';
 import {
   APPLICATION_PLATFORMS,
   detectApplicationPlatform,
-  prepareApplication
+  prepareApplication,
+  prepareApplicationsBatch
 } from './application-platforms.mjs';
 import { runBrowserJobSearch } from './browser-agent.mjs';
 import { runBrowserApplication } from './application-agent.mjs';
 
-const app = express();
+export const app = express();
 const browserAgentSessions = new Map();
 const applicationAgentSessions = new Map();
 app.use(express.json({ limit: '2mb' }));
@@ -615,6 +618,48 @@ app.post(
 );
 
 app.put(
+  '/jobs/:id/material',
+  asyncRoute(async (req, res) => {
+    const id = Number(req.params.id);
+    const payload = req.body ?? {};
+    const fields = ['correo', 'mensaje_linkedin', 'cv'];
+    if (!Number.isSafeInteger(id) || id <= 0 || fields.some((field) =>
+      typeof payload[field] !== 'string' || payload[field].length > 50000
+    )) {
+      return res.status(400).json({ detail: 'El material debe incluir correo, mensaje y CV de hasta 50.000 caracteres cada uno.' });
+    }
+    const material = {
+      correo: payload.correo,
+      mensaje_linkedin: payload.mensaje_linkedin,
+      cv: payload.cv,
+      mock: Boolean(payload.mock),
+      updated_at: new Date().toISOString()
+    };
+    const updated = await updateJobs((jobs) => {
+      const job = jobs.find((job) => Number(job.id) === id);
+      if (!job) return { changed: false, result: false };
+      job.application_material = material;
+      if (!job.aplicado && job.application_status !== 'ready_for_review') {
+        Object.assign(job, prepareApplication(job));
+      }
+      return { result: true };
+    });
+    if (!updated) return res.status(404).json({ detail: 'Oferta no encontrada.' });
+    res.json(material);
+  })
+);
+
+app.get(
+  '/jobs/:id/material',
+  asyncRoute(async (req, res) => {
+    const jobs = await loadJobs();
+    const job = jobs.find((job) => Number(job.id) === Number(req.params.id));
+    if (!job) return res.status(404).json({ detail: 'Oferta no encontrada.' });
+    res.json({ material: job.application_material ?? null });
+  })
+);
+
+app.put(
   '/jobs/:id/apply',
   asyncRoute(async (req, res) => {
     const id = Number(req.params.id);
@@ -625,6 +670,7 @@ app.put(
     const updatedJob = await updateJobs((jobs) => {
       const index = jobs.findIndex((job) => Number(job.id) === id);
       if (index === -1) return { changed: false, result: null };
+      if (jobs[index].aplicado) return { changed: false, result: jobs[index] };
 
       jobs[index] = {
         ...jobs[index],
@@ -666,18 +712,21 @@ app.post(
 
   const minScore = boundedNumber(payload.min_score, 0, 0, 100);
   const maxItems = Math.round(boundedNumber(payload.limit, 10, 1, 25));
-  const selected = new Set(requestedPlatforms);
+  if (payload.job_ids !== undefined && (
+    !Array.isArray(payload.job_ids) ||
+    payload.job_ids.length === 0 ||
+    payload.job_ids.length > 25 ||
+    payload.job_ids.some((id) => !Number.isSafeInteger(id) || id <= 0)
+  )) {
+    return res.status(400).json({ detail: 'Selecciona entre 1 y 25 ofertas con identificadores válidos.' });
+  }
   const prepared = await updateJobs((jobs) => {
-    const prepared = [];
-    for (let index = 0; index < jobs.length && prepared.length < maxItems; index += 1) {
-      const job = jobs[index];
-      const platformId = detectApplicationPlatform(job?.link);
-      if (job?.aplicado || job?.application_status === 'ready_for_review') continue;
-      if (!selected.has(platformId) || Number(job?.match_score ?? 0) < minScore) continue;
-
-      jobs[index] = { ...job, ...prepareApplication(job), application_platform: platformId };
-      prepared.push(jobs[index]);
-    }
+    const prepared = prepareApplicationsBatch(jobs, {
+      platforms: requestedPlatforms,
+      minScore,
+      maxItems,
+      jobIds: payload.job_ids
+    });
     return { changed: prepared.length > 0, result: prepared };
   });
   res.json({
@@ -685,7 +734,7 @@ app.post(
     total: prepared.length,
     mode: 'assisted',
     message: prepared.length
-      ? 'Postulaciones preparadas para revisión. El envío final se realiza en cada portal.'
+      ? `${prepared.length} postulaciones preparadas para revisión. El envío final se realiza en cada portal.`
       : 'No hay ofertas nuevas que cumplan los filtros seleccionados.'
   });
   })
@@ -913,8 +962,9 @@ app.use((err, req, res, next) => {
   res.status(status).json({ detail: detail || 'La solicitud no pudo completarse.' });
 });
 
-const port = Number(process.env.PORT || 8000);
-app.listen(port, () => {
-  // eslint-disable-next-line no-console
-  console.log(`[job-backend] listening on http://localhost:${port}`);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 8000);
+  app.listen(port, () => {
+    console.log(`[job-backend] listening on http://localhost:${port}`);
+  });
+}

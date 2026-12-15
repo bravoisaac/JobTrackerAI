@@ -1,3 +1,15 @@
+.draft-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: var(--jd-max);
+  margin: 0 auto 16px;
+  color: var(--jd-muted);
+  font-size: 13px;
+}
+
 .top {
   display: flex;
   align-items: center;

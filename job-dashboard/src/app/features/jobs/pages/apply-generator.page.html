@@ -1,9 +1,9 @@
 <div class="top">
-  <a mat-button routerLink="/jobs">
+  <a mat-button routerLink="/applications">
     <mat-icon>arrow_back</mat-icon>
     Volver
   </a>
-  <div class="title">Generador de postulacion</div>
+  <div class="title">Preparar postulación</div>
   <span class="spacer"></span>
   <a mat-stroked-button routerLink="/profile">
     <mat-icon>person</mat-icon>
@@ -33,6 +33,30 @@
       </div>
     </mat-card>
   } @else {
+    @if (job$ | async; as job) {
+      <mat-card class="profile-status">
+        <mat-icon>work_outline</mat-icon>
+        <div>
+          <strong>{{ job.titulo }}</strong>
+          <p>{{ job.empresa }} · {{ job.ubicacion }}</p>
+        </div>
+      </mat-card>
+    }
+    <div class="draft-status" aria-live="polite">
+      <span>{{
+        saveState() === 'saving'
+          ? 'Guardando cambios…'
+          : saveState() === 'error'
+            ? 'No se guardaron los últimos cambios.'
+            : 'Cambios guardados. Puedes retomar esta postulación cuando quieras.'
+      }}</span>
+      @if (saveState() === 'error') {
+        <button mat-stroked-button (click)="saveNow()">Reintentar guardado</button>
+      }
+      <button mat-button (click)="regenerate()" [disabled]="saveState() !== 'saved'">
+        Reemplazar textos con IA
+      </button>
+    </div>
     <mat-card class="profile-status" [class.profile-status--ok]="profileStore.hasPersonalData()">
       <mat-icon>{{ profileStore.hasPersonalData() ? 'verified' : 'info' }}</mat-icon>
       <div>
@@ -42,7 +66,7 @@
         <p>
           {{
             profileStore.hasPersonalData()
-              ? 'La postulación y el CV fueron generados con tus datos personales y CV base.'
+              ? 'Revisa y ajusta el material antes de enviarlo. Tus ediciones se guardan automáticamente.'
               : 'Agrega tus datos personales y CV para obtener mejores postulaciones.'
           }}
         </p>
@@ -125,14 +149,20 @@
           mat-flat-button
           color="primary"
           (click)="markApplied()"
-          [disabled]="markingApplied()"
+          [disabled]="markingApplied() || (job$ | async)?.aplicado"
         >
           @if (markingApplied()) {
             <mat-spinner diameter="18" />
           } @else {
             <mat-icon>check_circle</mat-icon>
           }
-          {{ markingApplied() ? 'Guardando…' : 'Ya envié la postulación' }}
+          {{
+            (job$ | async)?.aplicado
+              ? 'Postulación enviada'
+              : markingApplied()
+                ? 'Guardando…'
+                : 'Ya envié la postulación'
+          }}
         </button>
         <div class="hint">
           Revisa los textos, abre LinkedIn, Computrabajo u otro portal y confirma el envío. La app

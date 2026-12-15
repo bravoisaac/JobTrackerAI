@@ -21,6 +21,7 @@
 }
 
 .title {
+  margin: 0;
   color: var(--jd-ink);
   font-size: 30px;
   font-weight: 900;
@@ -63,7 +64,7 @@
 .cards {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   align-items: stretch;
   max-width: var(--jd-max);
   margin-left: auto;
@@ -128,7 +129,7 @@
 }
 
 .job-card__chips {
-  flex: 0 0 auto;
+  max-width: 150px;
 }
 
 .job-card__title {
@@ -185,11 +186,11 @@
 }
 
 .score__value.score--good {
-  color: var(--jd-mint);
+  color: var(--jd-mint-dark);
 }
 
 .score__value.score--mid {
-  color: #f9a825;
+  color: #855500;
 }
 
 .score__value.score--low {
@@ -218,8 +219,59 @@
 }
 
 .chip--open {
-  background: color-mix(in oklab, #c62828 10%, white);
-  color: #c62828;
+  --mdc-chip-elevated-container-color: #eff6ff;
+  --mdc-chip-label-text-color: #1d4ed8;
+}
+
+.selection-bar,
+.filters__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.filters__footer {
+  padding-bottom: 8px;
+  color: var(--jd-muted);
+  font-size: 13px;
+}
+
+.filters__footer button {
+  flex-shrink: 0;
+}
+
+.selection-bar {
+  max-width: var(--jd-max);
+  margin: 20px auto 16px;
+  flex-wrap: wrap;
+}
+
+.selection-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.selection-bar mat-form-field {
+  width: 170px;
+}
+.job-card--selected {
+  border: 2px solid var(--jd-mint-dark);
+  padding: 21px;
+}
+.job-card > mat-checkbox {
+  margin: -8px 0 12px -10px;
+}
+.job-card__techs {
+  margin-top: 14px;
+}
+
+@media (max-width: 720px) {
+  .filters__footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .chip--applied {

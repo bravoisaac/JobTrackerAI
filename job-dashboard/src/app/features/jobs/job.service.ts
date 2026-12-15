@@ -5,6 +5,7 @@ import { catchError, throwError } from 'rxjs';
 import { API_BASE_URL } from '../../core/config/api-base-url';
 import {
   ApplicationAgentRequest,
+  ApplicationMaterial,
   ApplicationAgentSession,
   BrowserAgentRequest,
   BrowserAgentSession,
@@ -41,7 +42,7 @@ export class JobService {
 
   apply(id: number) {
     return this.http
-      .put<Job | { ok: boolean }>(`${this.baseUrl}/jobs/${id}/apply`, {})
+      .put<Job>(`${this.baseUrl}/jobs/${id}/apply`, {})
       .pipe(catchError((e) => this.toApiError(e)));
   }
 
@@ -54,6 +55,18 @@ export class JobService {
   generate(payload: GenerateRequest) {
     return this.http
       .post<GenerateResponse>(`${this.baseUrl}/generate`, payload)
+      .pipe(catchError((e) => this.toApiError(e)));
+  }
+
+  getMaterial(jobId: number) {
+    return this.http
+      .get<{ material: ApplicationMaterial | null }>(`${this.baseUrl}/jobs/${jobId}/material`)
+      .pipe(catchError((e) => this.toApiError(e)));
+  }
+
+  saveMaterial(jobId: number, material: ApplicationMaterial) {
+    return this.http
+      .put<ApplicationMaterial>(`${this.baseUrl}/jobs/${jobId}/material`, material)
       .pipe(catchError((e) => this.toApiError(e)));
   }
 

@@ -5,6 +5,7 @@ import {
   BehaviorSubject,
   combineLatest,
   debounceTime,
+  defer,
   distinctUntilChanged,
   map,
   of,
@@ -31,6 +32,8 @@ export type JobsVm = {
   appliedCount: number;
   successRate: number;
   filteredJobs: Job[];
+  technologies: string[];
+  readyCount: number;
   applicationsChart: { data: any; options: ChartConfiguration['options'] };
 };
 
@@ -44,6 +47,7 @@ export class JobsStore {
   private loadRequestId = 0;
 
   readonly jobs$ = this.state$.pipe(map((s) => s.jobs));
+  readonly collection$ = this.state$.asObservable();
 
   readonly searchControl = new FormControl('', { nonNullable: true });
   readonly techControl = new FormControl(this.initialSettings.preferredTechnology, {
@@ -56,27 +60,21 @@ export class JobsStore {
   readonly hideAppliedControl = new FormControl(this.initialSettings.hideAppliedByDefault, {
     nonNullable: true,
   });
+  readonly sortControl = new FormControl<'score' | 'company' | 'title'>('score', {
+    nonNullable: true,
+  });
 
-  private readonly search$ = this.searchControl.valueChanges.pipe(
-    startWith(this.searchControl.value),
+  private readonly search$ = controlValues(this.searchControl).pipe(
     debounceTime(250),
     distinctUntilChanged(),
   );
-  private readonly tech$ = this.techControl.valueChanges.pipe(
-    startWith(this.techControl.value),
-    distinctUntilChanged(),
-  );
-  private readonly location$ = this.locationControl.valueChanges.pipe(
-    startWith(this.locationControl.value),
+  private readonly tech$ = controlValues(this.techControl).pipe(distinctUntilChanged());
+  private readonly location$ = controlValues(this.locationControl).pipe(
     debounceTime(150),
     distinctUntilChanged(),
   );
-  private readonly minScore$ = this.minScoreControl.valueChanges.pipe(
-    startWith(this.minScoreControl.value),
-    distinctUntilChanged(),
-  );
-  private readonly hideApplied$ = this.hideAppliedControl.valueChanges.pipe(
-    startWith(this.hideAppliedControl.value),
+  private readonly minScore$ = controlValues(this.minScoreControl).pipe(distinctUntilChanged());
+  private readonly hideApplied$ = controlValues(this.hideAppliedControl).pipe(
     distinctUntilChanged(),
   );
 
@@ -87,30 +85,33 @@ export class JobsStore {
     this.location$,
     this.minScore$,
     this.hideApplied$,
+    controlValues(this.sortControl),
   ]).pipe(
-    map(([state, search, tech, location, minScore, hideApplied]) => {
-      const jobsSorted = [...state.jobs].sort(
-        (a, b) => (b.match_score ?? 0) - (a.match_score ?? 0),
-      );
+    map(([state, search, tech, location, minScore, hideApplied, sort]) => {
+      const jobsSorted = [...state.jobs].sort((a, b) => {
+        if (sort === 'company') return a.empresa.localeCompare(b.empresa, 'es');
+        if (sort === 'title') return a.titulo.localeCompare(b.titulo, 'es');
+        return (b.match_score ?? 0) - (a.match_score ?? 0);
+      });
 
-      const searchNorm = search.trim().toLowerCase();
-      const techNorm = tech.trim().toLowerCase();
-      const locationNorm = location.trim().toLowerCase();
-      const min = minScore ?? 0;
+      const searchTerms = normalizeText(search).split(/\s+/).filter(Boolean);
+      const techNorm = normalizeText(tech);
+      const locationNorm = normalizeText(location);
+      const min = Math.max(0, Math.min(100, Number(minScore) || 0));
 
       const filteredJobs = jobsSorted.filter((j) => {
-        const inSearch =
-          !searchNorm ||
-          j.titulo?.toLowerCase().includes(searchNorm) ||
-          j.empresa?.toLowerCase().includes(searchNorm);
+        const searchable = normalizeText(
+          [j.titulo, j.empresa, j.descripcion, ...(j.tecnologias ?? [])].join(' '),
+        );
+        const inSearch = searchTerms.every((term) => searchable.includes(term));
 
         const inTech =
           !techNorm ||
-          (j.tecnologias ?? []).some((t) => t.toLowerCase().includes(techNorm)) ||
-          j.descripcion?.toLowerCase().includes(techNorm) ||
-          j.titulo?.toLowerCase().includes(techNorm);
+          (j.tecnologias ?? []).some((t) => normalizeText(t).includes(techNorm)) ||
+          normalizeText(j.descripcion).includes(techNorm) ||
+          normalizeText(j.titulo).includes(techNorm);
 
-        const inLocation = !locationNorm || j.ubicacion?.toLowerCase().includes(locationNorm);
+        const inLocation = !locationNorm || normalizeText(j.ubicacion).includes(locationNorm);
 
         const inScore = (j.match_score ?? 0) >= min;
 
@@ -129,6 +130,15 @@ export class JobsStore {
         appliedCount,
         successRate: jobsCount ? appliedCount / jobsCount : 0,
         filteredJobs,
+        technologies: [
+          ...new Set([
+            ...state.jobs.flatMap((job) => job.tecnologias ?? []),
+            ...(tech ? [tech] : []),
+          ]),
+        ].sort((a, b) => a.localeCompare(b, 'es')),
+        readyCount: state.jobs.filter(
+          (job) => !job.aplicado && job.application_status === 'ready_for_review',
+        ).length,
         applicationsChart: buildApplicationsChart(state.jobs),
       } satisfies JobsVm;
     }),
@@ -167,13 +177,16 @@ export class JobsStore {
   applyToJob(jobId: number) {
     return of(null).pipe(
       switchMap(() => this.jobService.apply(jobId)),
-      tap(() => {
-        const nextJobs = this.state$.value.jobs.map((j) =>
-          j.id === jobId ? { ...j, aplicado: true } : j,
-        );
-        this.state$.next({ ...this.state$.value, jobs: nextJobs });
-      }),
+      tap((job) => this.replaceJob(job)),
     );
+  }
+
+  clearFilters() {
+    this.searchControl.setValue('');
+    this.techControl.setValue('');
+    this.locationControl.setValue('');
+    this.minScoreControl.setValue(0);
+    this.hideAppliedControl.setValue(false);
   }
 
   replaceJob(updated: Job) {
@@ -203,6 +216,18 @@ export class JobsStore {
     if (score >= 50) return 'accent';
     return 'warn';
   }
+}
+
+function normalizeText(value?: string) {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+function controlValues<T>(control: FormControl<T>) {
+  return defer(() => control.valueChanges.pipe(startWith(control.value)));
 }
 
 function getErrorMessage(error: unknown) {

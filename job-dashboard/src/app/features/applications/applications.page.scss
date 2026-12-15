@@ -1,4 +1,5 @@
 .header,
+.tracking-filters,
 .metrics,
 .applications,
 .empty {
@@ -62,6 +63,8 @@ p {
 }
 
 .metric mat-icon {
+  width: 40px;
+  height: 40px;
   color: var(--jd-mint);
   padding: 8px;
   border-radius: 10px;
@@ -123,11 +126,11 @@ h2 {
 }
 
 .score--good {
-  color: var(--jd-mint);
+  color: var(--jd-mint-dark);
 }
 
 .score--mid {
-  color: #f9a825;
+  color: #855500;
 }
 
 .score--low {
@@ -295,6 +298,26 @@ mat-progress-bar.score--low {
 .hint {
   font-size: 12px;
   max-width: 520px;
+}
+
+.tracking-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.tracking-filters mat-form-field:first-child {
+  flex: 1 1 240px;
+}
+.tracking-filters mat-form-field {
+  min-width: 0;
+}
+.application-card__main,
+.application-card__side {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 900px) {

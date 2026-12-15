@@ -1,25 +1,30 @@
 @if (vm$ | async; as vm) {
   <div class="header">
     <div>
-      <div class="title">Trabajos</div>
-      <div class="subtitle">
-        {{ vm.filteredJobs.length }} visibles · {{ vm.appliedCount }} postulados · ordenados por
-        match IA
+      <h1 class="title">Trabajos</h1>
+      <div class="subtitle" aria-live="polite">
+        {{ vm.filteredJobs.length }} de {{ vm.jobsCount }} ofertas · {{ vm.readyCount }} listas para
+        revisar
       </div>
     </div>
 
     <div class="header__actions">
       <button
         mat-flat-button
-        (click)="prepareSelectedApplications()"
-        [disabled]="vm.loading || preparing()"
+        (click)="prepareSelectedApplications(vm.filteredJobs)"
+        [disabled]="
+          vm.loading ||
+          preparing() ||
+          !selectedJobs(vm.filteredJobs).length ||
+          selectedJobs(vm.filteredJobs).length > 25
+        "
       >
         @if (preparing()) {
           <mat-spinner diameter="18" />
         } @else {
           <mat-icon>auto_mode</mat-icon>
         }
-        Preparar seleccionadas
+        Preparar seleccionadas ({{ selectedJobs(vm.filteredJobs).length }})
       </button>
       <button mat-stroked-button (click)="toggleHideApplied()" [disabled]="vm.loading">
         <mat-icon>{{
@@ -42,21 +47,26 @@
     <div class="filters__grid">
       <mat-form-field appearance="outline">
         <mat-label>Buscar</mat-label>
-        <input matInput [formControl]="jobsStore.searchControl" placeholder="Titulo o empresa" />
+        <input
+          matInput
+          [formControl]="jobsStore.searchControl"
+          placeholder="Cargo, empresa o habilidad"
+        />
         <mat-icon matSuffix>search</mat-icon>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
-        <mat-label>Tecnologia</mat-label>
+        <mat-label>Tecnología</mat-label>
         <mat-select [formControl]="jobsStore.techControl">
           <mat-option value="">Todas</mat-option>
-          <mat-option value="Python">Python</mat-option>
-          <mat-option value="Angular">Angular</mat-option>
+          @for (tech of vm.technologies; track tech) {
+            <mat-option [value]="tech">{{ tech }}</mat-option>
+          }
         </mat-select>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
-        <mat-label>Ubicacion</mat-label>
+        <mat-label>Ubicación</mat-label>
         <input
           matInput
           [formControl]="jobsStore.locationControl"
@@ -65,14 +75,24 @@
       </mat-form-field>
 
       <mat-form-field appearance="outline">
-        <mat-label>Score minimo</mat-label>
+        <mat-label>Match mínimo</mat-label>
         <input
           matInput
           type="number"
+          min="0"
+          max="100"
           [formControl]="jobsStore.minScoreControl"
           placeholder="0-100"
         />
       </mat-form-field>
+    </div>
+    <div class="filters__footer">
+      <span
+        >Selecciona hasta 25 ofertas. Para preparar: match desde
+        {{ settings().applicationMinScore }}% y portales de
+        <a routerLink="/settings">tu configuración</a>.</span
+      >
+      <button mat-button (click)="jobsStore.clearFilters()">Limpiar filtros</button>
     </div>
   </mat-card>
 
@@ -103,9 +123,55 @@
       </mat-card>
     }
 
+    <div class="selection-bar">
+      <mat-checkbox
+        [checked]="allVisibleSelected(vm.filteredJobs)"
+        [disabled]="!selectableJobs(vm.filteredJobs).length || preparing()"
+        (change)="toggleVisible(vm.filteredJobs)"
+        [indeterminate]="
+          selectedJobs(vm.filteredJobs).length > 0 &&
+          !allVisibleSelected(vm.filteredJobs)
+        "
+        >Seleccionar visibles (máx. 25)</mat-checkbox
+      >
+      <div class="selection-bar__actions">
+        <a mat-button routerLink="/applications">Ver cola ({{ vm.readyCount }})</a>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Ordenar por</mat-label>
+          <mat-select [formControl]="jobsStore.sortControl">
+            <mat-option value="score">Mayor match</mat-option>
+            <mat-option value="company">Empresa</mat-option>
+            <mat-option value="title">Cargo</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </div>
     <div class="cards">
       @for (job of vm.filteredJobs; track job.id) {
-        <mat-card class="job-card">
+        <mat-card
+          class="job-card"
+          [class.job-card--selected]="selectedIds().has(job.id) && isEligible(job)"
+        >
+          <mat-checkbox
+            [checked]="selectedIds().has(job.id) && isEligible(job)"
+            [disabled]="
+              !isEligible(job) ||
+              preparing() ||
+              (!selectedIds().has(job.id) && selectedJobs(vm.filteredJobs).length >= 25)
+            "
+            (change)="toggleJob(job.id)"
+            [attr.aria-label]="'Seleccionar ' + job.titulo + ' en ' + job.empresa"
+          >
+            {{
+              job.aplicado
+                ? 'Enviada'
+                : job.application_status === 'ready_for_review'
+                  ? 'En la cola de revisión'
+                  : isEligible(job)
+                    ? 'Seleccionar oferta'
+                    : 'Fuera de preferencias de preparación'
+            }}
+          </mat-checkbox>
           <div class="job-card__top">
             <div class="job-card__main">
               <div class="job-card__title">{{ job.titulo }}</div>
@@ -118,7 +184,7 @@
 
             <mat-chip-set class="job-card__chips">
               <mat-chip [ngClass]="job.aplicado ? 'chip--applied' : 'chip--open'">
-                {{ job.aplicado ? 'Postulado' : 'No aplicado' }}
+                {{ job.aplicado ? 'Postulado' : 'Disponible' }}
               </mat-chip>
               @if (job.application_status === 'ready_for_review') {
                 <mat-chip>Lista para revisar</mat-chip>
@@ -126,6 +192,14 @@
               <mat-chip>{{ platformLabel(job.application_platform) }}</mat-chip>
             </mat-chip-set>
           </div>
+
+          @if (job.tecnologias?.length) {
+            <mat-chip-set class="job-card__techs" aria-label="Tecnologías de la oferta">
+              @for (tech of job.tecnologias?.slice(0, 5); track $index) {
+                <mat-chip>{{ tech }}</mat-chip>
+              }
+            </mat-chip-set>
+          }
 
           <div class="score">
             <div class="score__row">
@@ -135,6 +209,7 @@
               </div>
             </div>
             <mat-progress-bar
+              [attr.aria-label]="'Compatibilidad: ' + job.match_score + '%'"
               class="progress"
               [ngClass]="jobsStore.scoreClass(job.match_score)"
               [value]="job.match_score"
@@ -159,7 +234,21 @@
       @if (vm.filteredJobs.length === 0 && !vm.error) {
         <div class="empty">
           <mat-icon>search_off</mat-icon>
-          <div>No hay trabajos con los filtros actuales.</div>
+          <strong>{{
+            vm.jobsCount ? 'No hay coincidencias' : 'Tu próxima oportunidad empieza aquí'
+          }}</strong>
+          <div>
+            {{
+              vm.jobsCount
+                ? 'Prueba otra búsqueda o limpia los filtros.'
+                : 'Descubre ofertas y selecciona las que quieras preparar.'
+            }}
+          </div>
+          @if (vm.jobsCount) {
+            <button mat-stroked-button (click)="jobsStore.clearFilters()">Limpiar filtros</button>
+          } @else {
+            <button mat-flat-button (click)="discoverWithAi()">Descubrir ofertas</button>
+          }
           @if (jobsStore.hideAppliedControl.value && vm.appliedCount > 0) {
             <button mat-stroked-button (click)="toggleHideApplied()">Mostrar postulados</button>
           }

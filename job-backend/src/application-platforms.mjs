@@ -62,3 +62,20 @@ export function prepareApplication(job) {
     application_next_action: platform.notice,
   };
 }
+
+export function prepareApplicationsBatch(jobs, { platforms, minScore, maxItems, jobIds }) {
+  const allowed = new Set(platforms);
+  const selected = jobIds === undefined ? undefined : new Set(jobIds);
+  const candidates = jobs
+    .filter((job) =>
+      !job.aplicado &&
+      job.application_status !== 'ready_for_review' &&
+      (!selected || selected.has(Number(job.id))) &&
+      allowed.has(detectApplicationPlatform(job.link)) &&
+      Number(job.match_score ?? 0) >= minScore
+    )
+    .sort((a, b) => Number(b.match_score ?? 0) - Number(a.match_score ?? 0))
+    .slice(0, maxItems);
+
+  return candidates.map((job) => Object.assign(job, prepareApplication(job)));
+}

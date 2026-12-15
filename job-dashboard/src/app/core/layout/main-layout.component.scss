@@ -1,5 +1,6 @@
 .shell {
   height: 100vh;
+  height: 100dvh;
   background: transparent;
 }
 
@@ -103,7 +104,10 @@ mat-nav-list a {
   --mdc-list-list-item-hover-leading-icon-color: #86efac;
   --mdc-list-list-item-focus-label-text-color: white;
   --mdc-list-list-item-focus-leading-icon-color: #86efac;
-  transition: background 140ms ease, color 140ms ease, transform 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
 }
 
 mat-nav-list a:hover {
@@ -173,10 +177,26 @@ mat-divider {
   color: #86efac !important;
 }
 
-@media (min-width: 600px) {
+@media (min-width: 960px) {
   .menu-btn {
     display: none;
   }
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 16px;
+  z-index: 1000;
+  transform: translateY(-160%);
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: var(--jd-ink);
+  color: white;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 @media (max-width: 720px) {
